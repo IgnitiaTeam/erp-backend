@@ -19,16 +19,41 @@ public interface DeliveryChallanRepository extends JpaRepository<DeliveryChallan
 	 
 	    // Get distinct Received PO numbers
 //	    @Query("SELECT DISTINCT dc.poNumber.poNumber FROM DeliveryChallan dc WHERE dc.receivedPo IS NOT NULL AND dc.receivedPo <> ''")
+//	@Query(
+//		    value = """
+//		        SELECT DISTINCT dc.po_number
+//		        FROM delivery_challan dc
+//
+//		        UNION
+//
+//		        SELECT DISTINCT po.po_number
+//		        FROM purchase_order po
+//		        WHERE po.po_move_to = 'BILLING' OR po.po_move_to ='INSTALLATION'
+//		        """,
+//		    nativeQuery = true
+//		)
+//		List<String> findAllReceivedPoNumbers();
 	@Query(
 		    value = """
-		        SELECT DISTINCT dc.po_number
-		        FROM delivery_challan dc
+		        SELECT po_list.po_number
+		        FROM (
+		            SELECT dc.po_number
+		            FROM delivery_challan dc
 
-		        UNION
+		            UNION
 
-		        SELECT DISTINCT po.po_number
-		        FROM purchase_order po
-		        WHERE po.po_move_to = 'BILLING' OR po.po_move_to ='INSTALLATION'
+		            SELECT po.po_number
+		            FROM purchase_order po
+		            WHERE po.po_move_to IN ('BILLING', 'INSTALLATION')
+		        ) po_list
+
+		        WHERE NOT EXISTS (
+		            SELECT 1
+		            FROM billing_po bp
+		            WHERE bp.po_number = po_list.po_number
+		            GROUP BY bp.po_number, bp.total_ordered_val
+		            HAVING bp.total_ordered_val - SUM(bp.total_amt_with_tax) <= 1
+		        )
 		        """,
 		    nativeQuery = true
 		)
