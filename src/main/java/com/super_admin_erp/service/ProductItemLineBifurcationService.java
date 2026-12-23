@@ -2140,7 +2140,10 @@ public void upsertProjectAnalysis(PoAnalysisUpdatingDTO details, String poType) 
     }
 
     final String rawPoNumberFromReq = details.getPoNumber();
-    final String poNumberForLookup = normalizePoNumber(rawPoNumberFromReq); // removes "/" and whitespace
+    final String poNumberForLookup =
+            rawPoNumberFromReq == null
+                    ? null
+                    : rawPoNumberFromReq.trim(); // removes "/" and whitespace
     if (poNumberForLookup == null || poNumberForLookup.isBlank()) {
         throw new IllegalArgumentException("poNumber cannot be null/blank");
     }

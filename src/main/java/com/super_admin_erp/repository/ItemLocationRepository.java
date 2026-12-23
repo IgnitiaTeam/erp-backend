@@ -551,7 +551,9 @@ public interface ItemLocationRepository extends JpaRepository<ItemLocation, Item
                 t.engineer_name
             FROM (
 
-                /* Branch A: item_location not complete */
+                /* =======================================================
+                   Branch A : POs present in item_location
+                   ======================================================= */
                 SELECT
                     il.po_number                                   AS po_number,
                     cm.customer_id                                 AS customer_id,
@@ -563,7 +565,12 @@ public interface ItemLocationRepository extends JpaRepository<ItemLocation, Item
                     co.office_pincode                              AS pin_code,
                     COUNT(il.serial_number)::bigint                AS quantity,
                     co.customer_office_id                          AS customer_office_id,
-                    COALESCE(STRING_AGG(DISTINCT e.name, ', '), '—') AS engineer_name
+
+                    COALESCE(
+                        NULLIF(STRING_AGG(DISTINCT e.name, ', '), ''),
+                        NULLIF(STRING_AGG(DISTINCT e2.name, ', '), ''),
+                        '—'
+                    ) AS engineer_name
 
                 FROM item_location il
 
@@ -573,12 +580,21 @@ public interface ItemLocationRepository extends JpaRepository<ItemLocation, Item
                 JOIN customer_office_master co
                     ON il.customer_office_id = co.customer_office_id
 
+                /* Job Work Assignment */
                 LEFT JOIN engineer_job_work_assignment ejwa
                     ON ejwa.po_number = il.po_number
-                    AND ejwa.office_id = co.customer_office_id
+                   AND ejwa.office_id = co.customer_office_id
 
                 LEFT JOIN engineer e
                     ON e.engineer_id = ejwa.er_id
+
+                /* Installation Assignment */
+                LEFT JOIN er_assign ea
+                    ON ea.po_number = il.po_number
+                   AND ea.office_address_id = co.customer_office_id
+
+                LEFT JOIN engineer e2
+                    ON e2.engineer_id = ea.er_id
 
                 WHERE il.status IN ('NOT_DONE', 'DOA', 'HELP')
 
@@ -595,7 +611,9 @@ public interface ItemLocationRepository extends JpaRepository<ItemLocation, Item
 
                 UNION
 
-                /* Branch B: INSTALLATION POs not present in item_location */
+                /* =======================================================
+                   Branch B : INSTALLATION POs not yet in item_location
+                   ======================================================= */
                 SELECT
                     po.po_number                                   AS po_number,
                     cm.customer_id                                 AS customer_id,
@@ -607,7 +625,12 @@ public interface ItemLocationRepository extends JpaRepository<ItemLocation, Item
                     co.office_pincode                              AS pin_code,
                     0::bigint                                      AS quantity,
                     co.customer_office_id                          AS customer_office_id,
-                    COALESCE(STRING_AGG(DISTINCT e.name, ', '), '—') AS engineer_name
+
+                    COALESCE(
+                        NULLIF(STRING_AGG(DISTINCT e.name, ', '), ''),
+                        NULLIF(STRING_AGG(DISTINCT e2.name, ', '), ''),
+                        '—'
+                    ) AS engineer_name
 
                 FROM purchase_order po
 
@@ -617,12 +640,21 @@ public interface ItemLocationRepository extends JpaRepository<ItemLocation, Item
                 JOIN customer_office_master co
                     ON co.customer_office_id = po.customer_office_id
 
+                /* Job Work Assignment */
                 LEFT JOIN engineer_job_work_assignment ejwa
                     ON ejwa.po_number = po.po_number
-                    AND ejwa.office_id = po.customer_office_id
+                   AND ejwa.office_id = po.customer_office_id
 
                 LEFT JOIN engineer e
                     ON e.engineer_id = ejwa.er_id
+
+                /* Installation Assignment */
+                LEFT JOIN er_assign ea
+                    ON ea.po_number = po.po_number
+                   AND ea.office_address_id = po.customer_office_id
+
+                LEFT JOIN engineer e2
+                    ON e2.engineer_id = ea.er_id
 
                 WHERE po.po_move_to = 'INSTALLATION'
                   AND NOT EXISTS (
@@ -1118,4 +1150,63 @@ public interface ItemLocationRepository extends JpaRepository<ItemLocation, Item
     						WHERE i.po_number = :poNumber
     						""", nativeQuery = true)
     						Object[] countInstallationStatus(@Param("poNumber") String poNumber);
+    				
+//    				[[[[[[[[[[[[[[[[[[[[[[[[[[[new code 22 sept 2026]]]]]]]]]]]]]]]]]]]]]]]]]]]
+    				
+    				 @Query("""
+    					        SELECT i
+    					        FROM ItemLocation i
+    					        WHERE i.warrentyDate IS NOT NULL
+    					          AND i.warrentyDate >= :today
+    					          AND i.warrentyDate <= :sixtyDaysLater
+    					        ORDER BY i.warrentyDate ASC
+    					    """)
+    					    List<ItemLocation> findUpcomingWarrantyItems(
+    					            @Param("today") LocalDate today,
+    					            @Param("sixtyDaysLater") LocalDate sixtyDaysLater
+    					    );
+
+
+    					    // Items whose warranty has expired
+    					    @Query("""
+    					        SELECT i
+    					        FROM ItemLocation i
+    					        WHERE i.warrentyDate IS NOT NULL
+    					          AND i.warrentyDate < :today
+    					        ORDER BY i.warrentyDate DESC
+    					    """)
+    					    List<ItemLocation> findExpiredWarrantyItems(
+    					            @Param("today") LocalDate today
+    					    );
+    					    
+    					    @Query("""
+    					    	    SELECT i, s
+    					    	    FROM ItemLocation i
+    					    	    LEFT JOIN Stock s
+    					    	        ON s.stockId.stockId = i.id.stockId
+    					    	        AND s.stockId.poNumber = i.id.poNumber
+    					    	    WHERE i.warrentyDate IS NOT NULL
+    					    	      AND i.warrentyDate >= :today
+    					    	      AND i.warrentyDate <= :sixtyDaysLater
+    					    	    ORDER BY i.warrentyDate ASC
+    					    	""")
+    					    	List<Object[]> findUpcomingWarrantyItemsWithStock(
+    					    	        @Param("today") LocalDate today,
+    					    	        @Param("sixtyDaysLater") LocalDate sixtyDaysLater
+    					    	);
+
+
+    					    	@Query("""
+    					    	    SELECT i, s
+    					    	    FROM ItemLocation i
+    					    	    LEFT JOIN Stock s
+    					    	        ON s.stockId.stockId = i.id.stockId
+    					    	        AND s.stockId.poNumber = i.id.poNumber
+    					    	    WHERE i.warrentyDate IS NOT NULL
+    					    	      AND i.warrentyDate < :today
+    					    	    ORDER BY i.warrentyDate DESC
+    					    	""")
+    					    	List<Object[]> findExpiredWarrantyItemsWithStock(
+    					    	        @Param("today") LocalDate today
+    					    	);
 }

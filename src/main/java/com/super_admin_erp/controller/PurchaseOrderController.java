@@ -579,20 +579,25 @@ return service.searchByAllFieldsGemMerge(poNumber);
 	    
 	    private ResponseEntity<String> saveFile(MultipartFile file, String folderPath) {
 	        try {
-//	            String uploadDir = System.getProperty("user.dir") + File.separator + folderPath;
 	            String uploadDir = folderPath;
 	            File dir = new File(uploadDir);
-	            if (!dir.exists()) dir.mkdirs();
+
+	            if (!dir.exists()) {
+	                dir.mkdirs();
+	            }
 
 	            String filePath = uploadDir + File.separator + file.getOriginalFilename();
+	            System.out.println("Uploading to: " + filePath);
+
 	            file.transferTo(new File(filePath));
 
-	            // Return relative path (to be stored in DB)
 	            String relativePath = folderPath + file.getOriginalFilename();
 	            return ResponseEntity.ok(relativePath);
 
-	        } catch (IOException e) {
-	            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Upload failed");
+	        } catch (Exception e) {
+	            e.printStackTrace();
+	            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+	                    .body("Upload failed: " + e.getMessage());
 	        }
 	    }
 	    private ResponseEntity<String> saveFileBid(MultipartFile file, String folderPath) {

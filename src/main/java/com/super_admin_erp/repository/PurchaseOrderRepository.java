@@ -1104,4 +1104,65 @@ public interface PurchaseOrderRepository extends JpaRepository<PurchaseOrder, St
 				// 🔹 get moveTo  ✅ (FIXED)
 				@Query("SELECT p.poMoveTo FROM PurchaseOrder p WHERE p.poNumber = :poNumber")
 				String getMoveToByPoNumber(@Param("poNumber") String poNumber);
+				
+//				[[[[[[[[[[[[[[[[[[[[[[[new code 22 sept 2026]]]]]]]]]]]]]]]]]]]]]]]
+				
+				 // AMC POs whose service end date is within the next 60 days
+			    @Query("""
+			        SELECT p
+			        FROM PurchaseOrder p
+			        WHERE UPPER(p.poType) = 'AMC'
+			          AND p.serviceEndDate IS NOT NULL
+			          AND p.serviceEndDate >= :today
+			          AND p.serviceEndDate <= :sixtyDaysLater
+			        ORDER BY p.serviceEndDate ASC
+			    """)
+			    List<PurchaseOrder> findUpcomingAmcOrders(
+			            @Param("today") LocalDate today,
+			            @Param("sixtyDaysLater") LocalDate sixtyDaysLater
+			    );
+
+
+			    // AMC POs whose service end date has expired
+			    @Query("""
+			        SELECT p
+			        FROM PurchaseOrder p
+			        WHERE UPPER(p.poType) = 'AMC'
+			          AND p.serviceEndDate IS NOT NULL
+			          AND p.serviceEndDate < :today
+			        ORDER BY p.serviceEndDate DESC
+			    """)
+			    List<PurchaseOrder> findExpiredAmcOrders(
+			            @Param("today") LocalDate today
+			    );
+
+
+			    // PROJECT POs whose end date is within the next 60 days
+			    @Query("""
+			        SELECT p
+			        FROM PurchaseOrder p
+			        WHERE UPPER(p.poType) = 'PROJECT'
+			          AND p.endDate IS NOT NULL
+			          AND p.endDate >= :today
+			          AND p.endDate <= :sixtyDaysLater
+			        ORDER BY p.endDate ASC
+			    """)
+			    List<PurchaseOrder> findUpcomingProjectOrders(
+			            @Param("today") LocalDate today,
+			            @Param("sixtyDaysLater") LocalDate sixtyDaysLater
+			    );
+
+
+			    // PROJECT POs whose end date has expired
+			    @Query("""
+			        SELECT p
+			        FROM PurchaseOrder p
+			        WHERE UPPER(p.poType) = 'PROJECT'
+			          AND p.endDate IS NOT NULL
+			          AND p.endDate < :today
+			        ORDER BY p.endDate DESC
+			    """)
+			    List<PurchaseOrder> findExpiredProjectOrders(
+			            @Param("today") LocalDate today
+			    );
 }
